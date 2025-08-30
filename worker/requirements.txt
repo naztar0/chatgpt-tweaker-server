@@ -1,0 +1,4 @@
+curl_cffi~=0.13.0
+pydantic~=2.11.7
+python-dotenv~=1.1.1
+redis[hiredis]~=6.4.0
