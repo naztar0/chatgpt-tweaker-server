@@ -49,41 +49,43 @@ def parse_link_header(header: str) -> List[Link]:
     return links
 
 
-def check_script(contents: str) -> str | None:
+def check_script(contents: str) -> tuple[str | None, int]:
     for script_alias, script_patches in scripts_patches.items():
         success = 0
-        for patch in script_patches:
+        for i, patch in enumerate(script_patches, 1):
             if re.search(patch, contents):
                 success += 1
+                logging.debug(f'Script {script_alias} applied patch #{i}')
         if success == 0:
             continue
         if success == len(script_patches):
-            return script_alias
+            return script_alias, success
 
         logging.error(f'Script {script_alias} matched {success}/{len(script_patches)} patches')
 
-        # more than half of the patches matched
-        if success > len(script_patches) / 2:
-            return script_alias
+        return script_alias, success
 
-    return None
+    return None, 0
 
 
 def check_scripts(links: List[Link]) -> List[ScriptConfig]:
     scripts_config: List[ScriptConfig] = []
+    total_patches = sum(len(v) for v in scripts_patches.values())
+    total_matches = 0
 
     for link in links:
         if link.as_type != 'script':
             continue
         contents = fetch_script(str(link.href))
-        alias = check_script(contents.text)
+        alias, matches = check_script(contents.text)
         if alias is not None:
+            total_matches += matches
             scripts_config.append(ScriptConfig(
                 url=link.href,
                 alias=alias,
                 lastSeen=int(time.time())
             ))
-            if len(scripts_config) == len(scripts_patches):
+            if total_matches == total_patches:
                 break
 
     if len(scripts_config) == 0:
