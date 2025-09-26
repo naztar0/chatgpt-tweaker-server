@@ -10,4 +10,9 @@ async def get_config():
     value = await redis.get('config:data')
     if not value:
         raise HTTPException(status_code=404)
-    return json.loads(value)
+    data = json.loads(value)
+
+    data['scriptsUrls'] = [x['url'] for x in data['scriptsConfig']]
+    del data['scriptsConfig']
+
+    return data

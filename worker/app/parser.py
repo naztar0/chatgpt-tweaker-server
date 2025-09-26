@@ -49,43 +49,35 @@ def parse_link_header(header: str) -> List[Link]:
     return links
 
 
-def check_script(contents: str) -> tuple[str | None, int]:
-    for script_alias, script_patches in scripts_patches.items():
-        success = 0
-        for i, patch in enumerate(script_patches, 1):
-            if re.search(patch, contents):
-                success += 1
-                logging.debug(f'Script {script_alias} applied patch #{i}')
-        if success == 0:
-            continue
-        if success == len(script_patches):
-            return script_alias, success
+def check_script(contents: str) -> int:
+    success = 0
+    for i, patch in enumerate(scripts_patches, 1):
+        if re.search(patch, contents):
+            success += 1
+            logging.debug(f'Matched patch #{i}')
 
-        logging.error(f'Script {script_alias} matched {success}/{len(script_patches)} patches')
+    if success > 0:
+        logging.error(f'Matched {success}/{len(scripts_patches)} patches')
 
-        return script_alias, success
-
-    return None, 0
+    return success
 
 
 def check_scripts(links: List[Link]) -> List[ScriptConfig]:
     scripts_config: List[ScriptConfig] = []
-    total_patches = sum(len(v) for v in scripts_patches.values())
     total_matches = 0
 
     for link in links:
         if link.as_type != 'script':
             continue
         contents = fetch_script(str(link.href))
-        alias, matches = check_script(contents.text)
-        if alias is not None:
+        matches = check_script(contents.text)
+        if matches:
             total_matches += matches
             scripts_config.append(ScriptConfig(
                 url=link.href,
-                alias=alias,
                 lastSeen=int(time.time())
             ))
-            if total_matches == total_patches:
+            if total_matches == len(scripts_patches):
                 break
 
     if len(scripts_config) == 0:
@@ -102,7 +94,7 @@ def unite_configs(old_config: Config, new_config: Config) -> Config:
 
     for script in old_config.scripts_config:
         if script.url not in new_config_script_urls and script.last_seen > time.time() - SCRIPTS_TTL:
-            logging.info(f'Adding {script.alias}: {script.url}')
+            logging.info(f'Adding {script.url}')
             new_config.scripts_config.append(script)
 
     new_config.ok = len(new_config.scripts_config) != 0
@@ -141,10 +133,11 @@ class Parser:
 
     def update_config(self, old_config: Config) -> Config:
         try:
-            new_config = Config(ok=True, scriptsConfig=self.update_scripts_config())
+            scripts_config = self.update_scripts_config()
+            new_config = Config(ok=True, scriptsConfig=scripts_config, scriptsCount=len(scripts_config))
         except ParserError as e:
             logging.error(e)
             send_notification_via_telegram(str(e))
-            new_config = Config(ok=False)
+            new_config = Config(ok=False, scriptsCount=0)
 
         return unite_configs(old_config, new_config)

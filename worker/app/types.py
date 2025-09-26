@@ -19,7 +19,6 @@ class Link(BaseModel):
 
 class ScriptConfig(BaseModel):
     url: AnyUrl
-    alias: str
     last_seen: int = Field(alias='lastSeen')
 
     model_config = ConfigDict(populate_by_name=True, extra='forbid')
@@ -27,6 +26,7 @@ class ScriptConfig(BaseModel):
 
 class Config(BaseModel):
     ok: bool
+    scripts_count: int = Field(alias='scriptsCount')
     scripts_config: List[ScriptConfig] = Field(default_factory=list, alias='scriptsConfig')
 
     model_config = ConfigDict(populate_by_name=True, extra='forbid')

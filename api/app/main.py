@@ -1,6 +1,6 @@
-from fastapi import FastAPI,  APIRouter
+from fastapi import FastAPI, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
-from app.api import config
+from app.api import v1
 
 
 app = FastAPI()
@@ -14,6 +14,6 @@ app.add_middleware(
 
 router = APIRouter(prefix='/api')
 
-router.include_router(config.router)
+router.include_router(v1.router)
 
 app.include_router(router)
