@@ -49,41 +49,41 @@ def parse_link_header(header: str) -> List[Link]:
     return links
 
 
-def check_script(contents: str) -> int:
-    success = 0
+def check_script(contents: str) -> List[int]:
+    success = []
     for i, patch in enumerate(scripts_patches, 1):
         if re.search(patch, contents):
-            success += 1
+            success.append(i)
             logging.debug(f'Matched patch #{i}')
 
-    if success > 0:
-        logging.error(f'Matched {success}/{len(scripts_patches)} patches')
+    if len(success) > 0:
+        logging.error(f'Matched {len(success)}/{len(scripts_patches)} patches')
 
     return success
 
 
-def check_scripts(links: List[Link]) -> List[ScriptConfig]:
+def check_scripts(links: List[Link]) -> tuple[List[ScriptConfig], set[int]]:
     scripts_config: List[ScriptConfig] = []
-    total_matches = 0
+    all_matches = set()
 
     for link in links:
         if link.as_type != 'script':
             continue
         contents = fetch_script(str(link.href))
         matches = check_script(contents.text)
-        if matches:
-            total_matches += matches
+        if len(matches):
+            all_matches.update(matches)
             scripts_config.append(ScriptConfig(
                 url=link.href,
                 lastSeen=int(time.time())
             ))
-            if total_matches == len(scripts_patches):
+            if len(all_matches) == len(scripts_patches):
                 break
 
     if len(scripts_config) == 0:
         raise ParserError('No valid script found')
 
-    return scripts_config
+    return scripts_config, all_matches
 
 
 def unite_configs(old_config: Config, new_config: Config) -> Config:
@@ -116,7 +116,7 @@ class Parser:
 
         return link_header
 
-    def update_scripts_config(self) -> List[ScriptConfig]:
+    def update_scripts_config(self) -> tuple[List[ScriptConfig], set[int]]:
         self.response = fetch_script(self.url)
         logging.debug(f'Response from script: {self.response}')
 
@@ -126,18 +126,23 @@ class Parser:
         self.links = parse_link_header(header)
         logging.debug(f'Links found: {len(self.links)}')
 
-        scripts_config = check_scripts(self.links)
+        scripts_config, matches = check_scripts(self.links)
         logging.debug(f'Valid scripts found: {len(scripts_config)}')
 
-        return scripts_config
+        return scripts_config, matches
 
     def update_config(self, old_config: Config) -> Config:
         try:
-            scripts_config = self.update_scripts_config()
-            new_config = Config(ok=True, scriptsConfig=scripts_config, scriptsCount=len(scripts_config))
+            scripts_config, matches = self.update_scripts_config()
+            new_config = Config(
+                ok=True,
+                remoteMatches=sorted(list(matches)),
+                scriptsConfig=scripts_config,
+                scriptsCount=len(scripts_config)
+            )
         except ParserError as e:
             logging.error(e)
             send_notification_via_telegram(str(e))
-            new_config = Config(ok=False, scriptsCount=0)
+            new_config = Config(ok=False, scriptsCount=0, remoteMatches=[])
 
         return unite_configs(old_config, new_config)

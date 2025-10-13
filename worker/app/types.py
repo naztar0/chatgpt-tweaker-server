@@ -26,6 +26,7 @@ class ScriptConfig(BaseModel):
 
 class Config(BaseModel):
     ok: bool
+    remote_matches: List[int] = Field(default_factory=list, alias='remoteMatches')
     scripts_count: int = Field(alias='scriptsCount')
     scripts_config: List[ScriptConfig] = Field(default_factory=list, alias='scriptsConfig')
 

@@ -8,7 +8,7 @@ from app.types import Config
 
 def process_data(config_str: str = None) -> str:
     parser = Parser()
-    config = Config.model_validate_json(config_str) if config_str else Config(ok=False, scriptsCount=0)
+    config = Config.model_validate_json(config_str) if config_str else Config(ok=False, scriptsCount=0, remoteMatches=[])
     config_update = parser.update_config(config)
 
     return config_update.model_dump_json(by_alias=True)
