@@ -1,8 +1,8 @@
 import re
 
 scripts_patches = [
-    # enable refresh button for gizmos (custom GPTs and projects)
-    re.compile(r'(=![$\w]+\.some\([$\w]+=>[$\w]+\.getAudioAssetPointers\([$\w]+\)\.length>0\))&&![$\w]+&&![$\w]+'),
+    # enable regenerate button for gizmos (only custom GPTs)
+    re.compile(r'(=![$\w]+\.some\([$\w]+=>[$\w]+\.getAudioAssetPointers\([$\w]+\)\.length>0\))&&[^,]+'),
     # enable refresh button for messages with photo
     re.compile(r'(return [\w$=|?!(\[\]]+\?\([$\w]+=)[$\w]+(\?[$\w]+\.jsx\([$\w]+,\{messages:[$\w]+,onModelSelect:[$\w]+}\))'),
     # enable edit button for messages with research
