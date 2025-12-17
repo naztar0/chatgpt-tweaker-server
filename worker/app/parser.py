@@ -19,6 +19,9 @@ def parse_link_header(header: str) -> List[Link]:
         url, *params = part.split(';')
         href = url.strip('<> ').strip()
 
+        if href.startswith('/'):
+            href = TARGET_URL + href
+
         param_dict = {}
         for p in params:
             p = p.strip()
