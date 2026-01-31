@@ -3,14 +3,50 @@ import re
 import time
 import curl_cffi
 
+from typing import List, Set
+from html.parser import HTMLParser
 from app.patches import scripts_patches
 from app.utils import fetch_script, send_notification_via_telegram
-from app.types import List, Link, ParserError, Config, ScriptConfig
+from app.types import Link, ParserError, Config, ScriptConfig
 from app.config import TARGET_URL, SCRIPTS_TTL
 
 
-def parse_link_header(header: str) -> List[Link]:
-    links = []
+class HtmlPreloadLinkParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.in_head = False
+        self.matches: Set[Link] = set()
+
+    def handle_starttag(self, tag, attrs):
+        tag = tag.lower()
+        if tag == 'head':
+            self.in_head = True
+            return
+        if not self.in_head or tag != 'link':
+            return
+
+        attr = {k.lower(): (v or '') for k, v in attrs}
+        rel_tokens = attr.get('rel', '').lower().split()
+
+        if 'modulepreload' not in rel_tokens:
+            return
+
+        href = attr.get('href', '')
+        if href.startswith('/'):
+            href = TARGET_URL + href
+
+        try:
+            self.matches.add(Link.model_validate({'href': href}))
+        except Exception as e:
+            logging.error(f'Error parsing html link: {e}')
+
+    def handle_endtag(self, tag):
+        if tag.lower() == 'head':
+            self.in_head = False
+
+
+def parse_link_http_header(header: str) -> Set[Link]:
+    links = set()
     for part in header.split(','):
         part = part.strip()
         if not part.startswith('<'):
@@ -31,23 +67,13 @@ def parse_link_header(header: str) -> List[Link]:
             else:
                 param_dict[p.lower()] = True
 
-        rel = param_dict.pop('rel', '').split() if 'rel' in param_dict else []
         as_type = param_dict.pop('as', None)
-        crossorigin = param_dict.pop('crossorigin', None)
 
         try:
-            links.append(Link.model_validate({
-                'href': href,
-                'rel': rel,
-                'as': as_type,
-                'crossorigin': crossorigin,
-                'params': param_dict,
-            }))
+            if as_type == 'script':
+                links.add(Link.model_validate({'href': href}))
         except Exception as e:
             logging.error(f'Error parsing link header: {e}')
-
-    if not links:
-        raise ParserError('No valid link header found')
 
     return links
 
@@ -65,13 +91,11 @@ def check_script(contents: str) -> List[int]:
     return success
 
 
-def check_scripts(links: List[Link]) -> tuple[List[ScriptConfig], set[int]]:
+def check_scripts(links: Set[Link]) -> tuple[List[ScriptConfig], set[int]]:
     scripts_config: List[ScriptConfig] = []
     all_matches = set()
 
     for link in links:
-        if link.as_type != 'script':
-            continue
         contents = fetch_script(str(link.href))
         matches = check_script(contents.text)
         if len(matches):
@@ -109,7 +133,7 @@ class Parser:
     def __init__(self):
         self.url = TARGET_URL
         self.response: curl_cffi.Response | None = None
-        self.links: List[Link] = []
+        self.links: Set[Link] = set()
 
     def get_link_header(self) -> str:
         link_header = self.response.headers.get('link')
@@ -123,11 +147,20 @@ class Parser:
         self.response = fetch_script(self.url)
         logging.debug(f'Response from script: {self.response}')
 
-        header = self.get_link_header()
-        logging.debug(f'Header from script: {header}')
+        http_header = self.get_link_header()
+        logging.debug(f'Header from script: {http_header}')
 
-        self.links = parse_link_header(header)
-        logging.debug(f'Links found: {len(self.links)}')
+        self.links = parse_link_http_header(http_header)
+        logging.debug(f'Links found in header: {len(self.links)}')
+
+        html_paser = HtmlPreloadLinkParser()
+        html_paser.feed(self.response.text)
+        html_paser.close()
+        self.links.update(html_paser.matches)
+        logging.debug(f'Links found in html: {len(html_paser.matches)}')
+
+        if not self.links:
+            raise ParserError('No valid link header found')
 
         scripts_config, matches = check_scripts(self.links)
         logging.debug(f'Valid scripts found: {len(scripts_config)}')
