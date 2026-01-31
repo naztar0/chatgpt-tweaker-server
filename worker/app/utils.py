@@ -21,7 +21,7 @@ def send_notification_via_telegram(text: str):
             'chat_id': config.TELEGRAM_CHAT_ID,
             'message_thread_id': config.TELEGRAM_MESSAGE_THREAD_ID,
             'text': text,
-            'link_preview_options': { 'is_disabled': True },
+            'link_preview_options': {'is_disabled': True},
         }
     )
     if res.status_code != 200:
