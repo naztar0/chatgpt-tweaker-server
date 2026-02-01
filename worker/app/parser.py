@@ -119,12 +119,15 @@ def unite_configs(old_config: Config, new_config: Config) -> Config:
 
     new_config_script_urls = {script.url for script in new_config.scripts_config}
 
-    for script in old_config.scripts_config:
-        if script.url not in new_config_script_urls and script.last_seen > time.time() - SCRIPTS_TTL:
-            logging.info(f'Adding {script.url}')
-            new_config.scripts_config.append(script)
+    for old_script in old_config.scripts_config:
+        if old_script.url not in new_config_script_urls and old_script.last_seen > time.time() - SCRIPTS_TTL:
+            logging.info(f'Adding {old_script.url}')
+            new_config.scripts_config.append(old_script)
 
     new_config.ok = len(new_config.scripts_config) != 0
+
+    if new_config.ok and new_config.scripts_count == 0:
+        new_config.scripts_count = old_config.scripts_count
 
     return new_config
 
