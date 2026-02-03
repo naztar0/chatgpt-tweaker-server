@@ -1,6 +1,7 @@
 import logging
 import re
 import time
+import json
 import curl_cffi
 
 from typing import List, Set
@@ -74,6 +75,21 @@ def parse_link_http_header(header: str) -> Set[Link]:
                 links.add(Link.model_validate({'href': href}))
         except Exception as e:
             logging.error(f'Error parsing link header: {e}')
+
+    return links
+
+
+def parse_manifest(manifest_link: Link) -> Set[Link]:
+    links = set()
+
+    manifest_raw = fetch_script(str(manifest_link.href))
+    manifest = json.loads(manifest_raw.text.split('=', 1)[1].strip('; '))
+    imports = manifest['routes']['routes/_conversation']['imports']
+
+    for href in imports:
+        if href.startswith('/'):
+            href = TARGET_URL + href
+        links.add(Link.model_validate({'href': href}))
 
     return links
 
@@ -161,6 +177,11 @@ class Parser:
         html_paser.close()
         self.links.update(html_paser.matches)
         logging.debug(f'Links found in html: {len(html_paser.matches)}')
+
+        manifest_link = next(x for x in self.links if 'manifest' in x.href.path)
+        manifest_links = parse_manifest(manifest_link)
+        self.links.update(manifest_links)
+        logging.debug(f'Links found in manifest: {len(manifest_links)}')
 
         if not self.links:
             raise ParserError('No valid link header found')
